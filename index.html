@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#f6f7f3">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Tageszeichen">
+    <meta name="description" content="Deine persönlichen Tagesziele als Icons im Kalender – privat und offline.">
+    <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+    <link rel="icon" href="./icons/icon-192.png" type="image/png">
+    <link rel="stylesheet" href="./styles.css">
+    <title>Tageszeichen – dein Zielkalender</title>
+    <script>
+      // Theme sofort setzen, damit beim Start kein helles Aufblitzen entsteht.
+      try {
+        const saved = localStorage.getItem('tageszeichen-theme');
+        if (saved === 'dark' || (!saved && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.dataset.theme = 'dark';
+      } catch { /* ohne Zugriff auf localStorage greift das Standard-Theme */ }
+    </script>
+    <script type="module" src="./src/app.js"></script>
+  </head>
+  <body>
+    <div class="app-frame">
+      <header class="topbar">
+        <a class="brand" href="./" aria-label="Tageszeichen – Start">
+          <span class="brand-mark" aria-hidden="true">✳</span>
+          <span>Tageszeichen</span>
+        </a>
+        <div class="topbar-actions">
+          <p class="privacy-note"><span aria-hidden="true">●</span> Nur auf diesem Gerät</p>
+          <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Dunkles Design aktivieren" title="Dunkles Design aktivieren">🌙</button>
+        </div>
+      </header>
+      <main id="app" class="app-main" aria-live="polite">
+        <div class="loading-card">Dein Kalender wird vorbereitet …</div>
+      </main>
+      <footer class="app-footer">Kleine Schritte zählen.</footer>
+    </div>
+    <noscript>Bitte aktiviere JavaScript, um deinen Zielkalender zu verwenden.</noscript>
+  </body>
+</html>
