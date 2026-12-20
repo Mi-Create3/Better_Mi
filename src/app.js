@@ -281,7 +281,21 @@ async function saveDay(date, goalId) {
   const dayState = { date: key, goalIds: [...enabled] };
   state.dayStates.set(key, dayState);
   await storage.putDayState(dayState);
-  render();
+}
+
+// Aktualisiert die Toggle-Buttons direkt im DOM, statt die Ansicht neu zu rendern –
+// so bleibt die gescrolte Listenposition beim Toggeln erhalten.
+function refreshToggleButtons(key) {
+  const enabled = new Set(state.dayStates.get(key)?.goalIds || []);
+  document.querySelectorAll('button[data-action="toggle"]').forEach((button) => {
+    if (button.dataset.date !== key) return;
+    const isOn = enabled.has(button.dataset.goalId);
+    button.setAttribute('aria-pressed', String(isOn));
+    const goal = state.goals.find((item) => item.id === button.dataset.goalId);
+    if (goal && button.classList.contains('goal-toggle')) {
+      button.setAttribute('aria-label', `${goal.name}: ${isOn ? 'erledigt' : 'offen'}`);
+    }
+  });
 }
 
 function closeDetail() {
@@ -302,6 +316,7 @@ app.addEventListener('click', async (event) => {
     if (action === 'toggle') {
       event.stopPropagation();
       await saveDay(dateFromKey(key), goalId);
+      refreshToggleButtons(key);
     } else if (action === 'open-day') {
       state.selectedDate = dateFromKey(key);
       state.detailDate = state.selectedDate;
