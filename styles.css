@@ -24,7 +24,7 @@
   --dot-on: #7fffd4;
   --shadow: 0 16px 42px rgb(0 0 0 / 55%);
   --border-switch: #1e90ff; /* dodgerblue */
-  --border-daily: #00ff00; /* lime */
+  --border-daily: #7fffd4; /* aquamarine */
   --border-weekly: #ff00ff; /* magenta */
   --border-editor: #ffd700; /* gold */
 }
