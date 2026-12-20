@@ -1,4 +1,6 @@
-const CACHE_NAME = 'better-mi-shell-v2.2';
+// Die im Footer angezeigte Versionsnummer kommt aus manifest.webmanifest ("version").
+// CACHE_NAME muss nur bei Änderungen an der App-Shell hochgezählt werden, damit der Cache invalidate wird.
+const CACHE_NAME = 'better-mi-shell-v2.3';
 const APP_SHELL = [
   './',
   './index.html',

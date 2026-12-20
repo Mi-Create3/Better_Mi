@@ -488,7 +488,22 @@ function showError(error) {
   app.querySelector('[data-action="reload"]')?.addEventListener('click', () => window.location.reload());
 }
 
+// Die Versionsnummer wird aus dem "version"-Feld des Manifests gelesen und im Footer angezeigt –
+// einziger Stelle zum Ändern ist damit manifest.webmanifest.
+async function renderAppVersion() {
+  const footer = document.querySelector('#app-version');
+  if (!footer) return;
+  try {
+    const response = await fetch('manifest.webmanifest');
+    const manifest = JSON.parse(await response.text());
+    if (manifest.version) footer.textContent = `Version ${manifest.version}`;
+  } catch {
+    // Ohne Manifest bleibt der Footer leer – die App funktioniert trotzdem.
+  }
+}
+
 async function init() {
+  renderAppVersion();
   try {
     await reloadState();
     if (!state.goals.length) {
