@@ -1,7 +1,7 @@
 // Die im Footer angezeigte Versionsnummer kommt aus manifest.webmanifest ("version").
 // Statische Dateien werden network-first geladen (Cache nur als Offline-Fallback),
 // damit Aktualisierungen nach einem Neuladen sofort sichtbar sind.
-const CACHE_NAME = 'better-mi-shell-v2.4';
+const CACHE_NAME = 'better-mi-shell-v2.5';
 const APP_SHELL = [
   './',
   './index.html',

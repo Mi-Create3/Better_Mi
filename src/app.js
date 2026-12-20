@@ -238,14 +238,14 @@ function renderGoalForm(error = '') {
     <h3 class="form-heading">${title}</h3>
     <div class="form-grid">
       <div class="field full"><label for="goal-name">Name <span aria-hidden="true">*</span></label><input id="goal-name" name="name" maxlength="40" required value="${escapeHtml(goal?.name || '')}" placeholder="z. B. Morgenrunde" autocomplete="off"></div>
-      <div class="field"><label for="goal-symbol">Symbol <span>(Emoji)</span></label><input id="goal-symbol" name="symbol" type="text" maxlength="8" value="${escapeHtml(symbol)}" placeholder="z. B. ${DEFAULT_SYMBOL}" autocomplete="off"></div>
-      <div class="field"><label for="goal-color">Hintergrundfarbe</label><input id="goal-color" name="color" type="color" value="${escapeHtml(color)}"></div>
+      <div class="field field-symbol"><label for="goal-symbol">Symbol <span>(Emoji)</span></label><input id="goal-symbol" name="symbol" type="text" maxlength="8" value="${escapeHtml(symbol)}" placeholder="z. B. ${DEFAULT_SYMBOL}" autocomplete="off"></div>
+      <div class="field field-color"><label for="goal-color">Hintergrundfarbe</label><input id="goal-color" name="color" type="color" value="${escapeHtml(color)}"></div>
       <div class="field full"><label for="goal-criteria">Wann ist das Ziel erfüllt? <span>(je eine Antwort pro Zeile, optional)</span></label><textarea id="goal-criteria" name="criteriaLines" maxlength="400" placeholder="Eine Bedingung pro Zeile – wird als Bullet-Liste gespeichert.">${escapeHtml((goal?.criteriaLines || []).join('\n'))}</textarea></div>
-      <div class="field"><label for="goal-start">Startdatum <span aria-hidden="true">*</span></label><input id="goal-start" name="startDate" type="date" required value="${escapeHtml(goal?.startDate || dateKey(new Date()))}"></div>
-      <div class="field"><label for="goal-end">Enddatum <span>(leer = unbegrenzt)</span></label><input id="goal-end" name="endDate" type="date" value="${escapeHtml(goal?.endDate || '')}"></div>
+      <div class="field field-date"><label for="goal-start">Startdatum <span aria-hidden="true">*</span></label><input id="goal-start" name="startDate" type="date" required value="${escapeHtml(goal?.startDate || dateKey(new Date()))}"></div>
+      <div class="field field-date"><label for="goal-end">Enddatum<span class="label-block">(leer = unbegrenzt)</span></label><input id="goal-end" name="endDate" type="date" value="${escapeHtml(goal?.endDate || '')}"></div>
     </div>
     ${error ? `<p class="form-error" role="alert">${escapeHtml(error)}</p>` : ''}
-    <div class="form-actions">${goal ? `<button class="danger-button" type="button" data-action="request-delete" data-goal-id="${escapeHtml(goal.id)}">Löschen</button>` : ''}<button class="secondary-button" type="button" data-action="cancel-form">Abbrechen</button><button class="primary-button" type="submit">${goal ? 'Änderungen speichern' : 'Ziel speichern'}</button></div>
+    <div class="form-actions">${goal ? `<div class="form-action-row"><button class="danger-button" type="button" data-action="request-delete" data-goal-id="${escapeHtml(goal.id)}">Ziel löschen</button></div>` : ''}<div class="form-action-row"><button class="secondary-button" type="button" data-action="cancel-form">Abbrechen</button><button class="primary-button" type="submit">${goal ? 'Änderungen speichern' : 'Ziel speichern'}</button></div></div>
   </form>`;
 }
 
@@ -261,15 +261,26 @@ function renderDetail() {
       <span class="detail-goal-symbol">${escapeHtml(goal.symbol)}</span><span class="detail-goal-name">${escapeHtml(goal.name)}</span>
     </button>`;
   }).join('') : '<p class="detail-empty">Für diesen Tag sind keine Ziele gültig oder angelegt.</p>';
-  return `<dialog id="day-dialog" aria-labelledby="detail-date"><div class="detail-content"><h2 class="detail-date" id="detail-date">${formatDate(date, { weekday: 'long', day: 'numeric', month: 'long' })}</h2><div class="detail-goals">${goals}</div><div class="detail-footer"><button class="secondary-button" type="button" data-action="close-detail">Fertig</button></div></div></dialog>`;
+  return `<dialog id="day-dialog" tabindex="-1" aria-labelledby="detail-date"><div class="detail-content"><h2 class="detail-date" id="detail-date">${formatDate(date, { weekday: 'long', day: 'numeric', month: 'long' })}</h2><div class="detail-goals">${goals}</div><div class="detail-footer"><button class="secondary-button" type="button" data-action="close-detail">Fertig</button></div></div></dialog>`;
 }
 
 function render() {
   if (!app) return;
+  // Scrollposition der Tagesliste über einen Re-Render hinweg bewahren – nur solange
+  // derselbe Monat angezeigt wird (bei Monatswechsel beginnt die Liste oben).
+  const previousList = app.querySelector('.day-list');
+  const savedScrollTop = previousList ? previousList.scrollTop : null;
+  const savedPeriod = previousList?.dataset.period || '';
   app.innerHTML = `<section class="page-heading"><div><p class="eyebrow">Mein Weg zum besseren Ich</p><h1>${state.mode === 'editor' ? 'Ziele, die zu dir passen.' : 'Jeder Tag zählt.'}</h1></div>
     <div class="view-switch" role="group" aria-label="Ansicht wählen"><button type="button" data-action="set-mode" data-mode="daily" aria-pressed="${state.mode === 'daily'}">Daily</button><button type="button" data-action="set-mode" data-mode="weekly" aria-pressed="${state.mode === 'weekly'}">Weekly</button><button type="button" data-action="set-mode" data-mode="editor" aria-pressed="${state.mode === 'editor'}">Editor</button></div></section>
     ${state.mode === 'editor' ? renderEditor() : state.mode === 'weekly' ? renderWeekly() : renderDaily()}
     ${renderDetail()}`;
+  const periodKey = `${state.visibleDate.getFullYear()}-${state.visibleDate.getMonth()}`;
+  const newList = app.querySelector('.day-list');
+  if (newList) {
+    newList.dataset.period = periodKey;
+    if (savedScrollTop !== null && savedPeriod === periodKey) newList.scrollTop = savedScrollTop;
+  }
   const dialog = document.querySelector('#day-dialog');
   if (dialog && state.detailDate && !dialog.open) dialog.showModal();
 }

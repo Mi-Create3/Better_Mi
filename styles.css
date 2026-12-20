@@ -88,7 +88,7 @@ h1 { margin-bottom: 5px; font-size: clamp(26px, 5vw, 36px); letter-spacing: -.06
 .date-number { width: 37px; flex: 0 0 37px; color: var(--ink); font: 700 18px Manrope, sans-serif; text-align: center; }
 .date-copy { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
 .date-weekday { color: var(--ink); font-size: 13px; font-weight: 600; }
-.goal-icons { display: flex; justify-content: end; gap: 8px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.goal-icons { display: flex; justify-content: start; gap: 8px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .goal-icons::-webkit-scrollbar { display: none; }
 .goal-toggle, .goal-static { display: grid; width: 46px; height: 46px; flex: 0 0 46px; place-items: center; border: 1px solid var(--line); border-radius: 12px; color: var(--faint); background: var(--surface-2); font-size: 37px; line-height: 1; transition: transform .12s, background .15s, color .15s; }
 .goal-toggle { cursor: pointer; }
@@ -134,14 +134,19 @@ h1 { margin-bottom: 5px; font-size: clamp(26px, 5vw, 36px); letter-spacing: -.06
 .editor-empty { padding: 22px 4px; color: var(--muted); }
 .editor-form { display: grid; gap: 14px; margin-top: 18px; padding: 18px; border: 1px solid var(--line); border-radius: 17px; background: var(--surface-2); }
 .form-heading { margin: 0; font: 700 16px Manrope, sans-serif; }
-.form-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
-.field { display: grid; gap: 6px; }
+.form-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.field { display: grid; gap: 6px; min-width: 0; }
 .field.full { grid-column: 1 / -1; }
+.field-symbol { grid-column: span 2; }
+.field-color { grid-column: span 4; }
+.field-date { grid-column: span 3; }
+.label-block { display: block; }
 .field label { color: var(--muted); font-size: 12px; font-weight: 700; }
 .field input, .field textarea, .field select { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 11px; color: var(--ink); background: var(--surface); }
 .field textarea { min-height: 76px; resize: vertical; }
 .field input[type="color"] { width: 100%; height: 44px; padding: 4px; cursor: pointer; }
-.form-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.form-actions { display: grid; gap: 8px; }
+.form-action-row { display: flex; justify-content: flex-end; gap: 8px; }
 .form-error { margin: 0; color: var(--danger-text); font-size: 12px; }
 .delete-confirm { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; padding: 13px; border-radius: 13px; color: var(--danger-text); background: var(--danger-soft); font-size: 13px; }
 .delete-confirm-actions { display: flex; gap: 6px; }
@@ -151,6 +156,8 @@ dialog::backdrop { background: rgb(0 0 0 / 70%); backdrop-filter: blur(3px); }
 .detail-date { margin: 0; font: 800 clamp(22px, 5vw, 30px) Manrope, sans-serif; letter-spacing: -.06em; }
 .detail-goals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 20px; padding-right: 4px; overflow-y: auto; }
 .detail-goal { min-height: 138px; padding: 14px 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; border: 1px solid var(--line); border-radius: 16px; color: var(--muted); background: var(--surface-2); cursor: pointer; }
+/* Kein aquamariner Fokusrahmen auf den Ziel-Kacheln im Tagesdialog. */
+.detail-goal:focus, .detail-goal:focus-visible { outline: none; }
 .detail-goal[aria-pressed="true"] { border-color: color-mix(in srgb, var(--goal-color) 35%, var(--surface)); color: var(--ink); background: color-mix(in srgb, var(--goal-color) 14%, var(--surface)); }
 .detail-goal-symbol { display: grid; width: 72px; height: 72px; place-items: center; border-radius: 18px; color: var(--faint); background: var(--surface-2); font-size: 56px; line-height: 1; }
 .detail-goal[aria-pressed="true"] .detail-goal-symbol { color: white; background: var(--goal-color); }
@@ -187,8 +194,8 @@ dialog::backdrop { background: rgb(0 0 0 / 70%); backdrop-filter: blur(3px); }
   .day-row { grid-template-columns: 88px minmax(0, 1fr); }
   .goal-static, .goal-toggle { width: 36px; height: 36px; flex-basis: 36px; font-size: 29px; }
   .goal-icons { gap: 4px; }
-  .form-grid { grid-template-columns: 1fr; }
-  .field.full { grid-column: auto; }
+  .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .field.full, .field-symbol, .field-color, .field-date { grid-column: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
