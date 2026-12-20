@@ -1,11 +1,11 @@
-const CACHE_NAME = 'tageszeichen-shell-v2';
+const CACHE_NAME = 'better-mi-shell-v2';
 const APP_SHELL = [
   './',
   './index.html',
   './styles.css',
   './manifest.webmanifest',
   './src/app.js',
-  './src/theme.js',
+  './src/export-import.js',
   './src/storage/indexed-db.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -19,7 +19,7 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(caches.keys().then((keys) => Promise.all(
-    keys.filter((key) => key.startsWith('tageszeichen-shell-') && key !== CACHE_NAME)
+    keys.filter((key) => (key.startsWith('better-mi-shell-') || key.startsWith('tageszeichen-shell-')) && key !== CACHE_NAME)
       .map((key) => caches.delete(key)),
   )).then(() => self.clients.claim()));
 });

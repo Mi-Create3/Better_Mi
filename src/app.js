@@ -1,15 +1,13 @@
 import { storage } from './storage/indexed-db.js';
-import { initTheme } from './theme.js';
-
-initTheme();
+import { buildExportPayload, downloadJson, mergeImportedData, readImportFile } from './export-import.js';
 
 const app = document.querySelector('#app');
-const symbols = ['☀️', '💧', '📖', '🏃', '🧘', '🥗', '💤', '🎨', '🌱', '✍️', '🚶', '🎯'];
+const DEFAULT_SYMBOL = '☀️';
 const initialGoals = [
-  { name: 'Bewegung', symbol: '🏃', color: '#e48b68', criteria: 'Ein bisschen bewegen' },
-  { name: 'Lesen', symbol: '📖', color: '#738dc3', criteria: 'Ein paar Seiten lesen' },
-  { name: 'Achtsamkeit', symbol: '🧘', color: '#8d7fbd', criteria: 'Kurz innehalten' },
-  { name: 'Wasser', symbol: '💧', color: '#66a7ba', criteria: 'Genug Wasser trinken' },
+  { name: 'Bewegung', symbol: '🏃', color: '#e48b68', criteriaLines: ['Ein bisschen bewegen'] },
+  { name: 'Lesen', symbol: '📖', color: '#738dc3', criteriaLines: ['Ein paar Seiten lesen'] },
+  { name: 'Achtsamkeit', symbol: '🧘', color: '#8d7fbd', criteriaLines: ['Kurz innehalten'] },
+  { name: 'Wasser', symbol: '💧', color: '#66a7ba', criteriaLines: ['Genug Wasser trinken'] },
 ];
 
 const state = {
@@ -59,32 +57,87 @@ function addDays(date, amount) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + amount);
 }
 
+function isGoalActiveOn(goal, date) {
+  const key = typeof date === 'string' ? date : dateKey(date);
+  if (goal.startDate && goal.startDate > key) return false;
+  if (goal.endDate && goal.endDate < key) return false;
+  return true;
+}
+
+function normalizeSymbol(value) {
+  const symbol = Array.from(String(value ?? '').trim()).slice(0, 2).join('');
+  return symbol || DEFAULT_SYMBOL;
+}
+
+function parseDateKey(value) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? String(value) : null;
+}
+
+function normalizeGoal(goal) {
+  const criteriaLines = Array.isArray(goal.criteriaLines)
+    ? goal.criteriaLines.map((line) => String(line).trim()).filter(Boolean)
+    : (typeof goal.criteria === 'string' && goal.criteria.trim() ? [goal.criteria.trim()] : []);
+  return {
+    ...goal,
+    symbol: normalizeSymbol(goal.symbol),
+    criteriaLines,
+    startDate: parseDateKey(goal.startDate) || dateKey(new Date()),
+    endDate: parseDateKey(goal.endDate),
+  };
+}
+
+function goalPeriodLabel(goal) {
+  const start = formatDate(dateFromKey(goal.startDate), { day: '2-digit', month: '2-digit', year: 'numeric' });
+  if (!goal.endDate) return `Gültig ab ${start}`;
+  const end = formatDate(dateFromKey(goal.endDate), { day: '2-digit', month: '2-digit', year: 'numeric' });
+  return `Gültig von ${start} bis ${end}`;
+}
+
 function mondayOf(date) {
   const day = date.getDay() || 7;
   return addDays(date, 1 - day);
 }
 
-function periodLabel() {
-  if (state.mode === 'weekly') {
-    const start = mondayOf(state.visibleDate);
-    const end = addDays(start, 6);
-    if (start.getMonth() === end.getMonth()) {
-      return `${formatDate(start, { month: 'long' })} ${start.getFullYear()}`;
-    }
-    return `${formatDate(start, { month: 'short' })} – ${formatDate(end, { month: 'short', year: 'numeric' })}`;
+function isoWeeksOfYear(year) {
+  // ISO-Woche 1 enthält den ersten Donnerstag des Jahres (4. Januar).
+  const weeks = [];
+  let monday = mondayOf(new Date(year, 0, 4));
+  for (;;) {
+    if (addDays(monday, 3).getFullYear() !== year) break;
+    const day = new Date(monday);
+    day.setDate(day.getDate() + 3 - (day.getDay() || 7));
+    weeks.push({
+      number: Math.ceil(((day - new Date(day.getFullYear(), 0, 1)) / 86400000 + 1) / 7),
+      monday,
+    });
+    monday = addDays(monday, 7);
   }
+  return weeks;
+}
+
+function weekStats(goal, monday) {
+  let hit = 0;
+  let max = 0;
+  for (let index = 0; index < 7; index += 1) {
+    const date = addDays(monday, index);
+    if (!isGoalActiveOn(goal, date)) continue;
+    max += 1;
+    if (getEnabledIds(date).has(goal.id)) hit += 1;
+  }
+  return { hit, max };
+}
+
+function periodLabel() {
   return formatDate(state.visibleDate, { month: 'long', year: 'numeric' });
 }
 
-function renderGoalIcons(date, compact = false) {
+function renderGoalIcons(date) {
   const enabled = getEnabledIds(date);
-  if (!state.goals.length) return '<span class="empty-goals">Noch keine Ziele</span>';
-  return state.goals.map((goal) => {
+  const goals = state.goals.filter((goal) => isGoalActiveOn(goal, date));
+  if (!goals.length) return '<span class="empty-goals">Keine Ziele an diesem Tag</span>';
+  return goals.map((goal) => {
     const isOn = enabled.has(goal.id);
     const style = `--goal-color: ${escapeHtml(goal.color)}`;
-    if (compact) {
-      return `<span class="goal-static${isOn ? ' is-on' : ''}" style="${style}" aria-hidden="true">${escapeHtml(goal.symbol)}</span>`;
-    }
     return `<button class="goal-toggle" type="button" data-action="toggle" data-date="${dateKey(date)}" data-goal-id="${escapeHtml(goal.id)}" aria-label="${escapeHtml(goal.name)}: ${isOn ? 'erledigt' : 'offen'}" aria-pressed="${isOn}" style="${style}">${escapeHtml(goal.symbol)}</button>`;
   }).join('');
 }
@@ -99,33 +152,50 @@ function renderDaily() {
     const key = dateKey(date);
     const isToday = key === todayKey;
     return `<div class="day-row${isToday ? ' is-today' : ''}">
-      <button class="date-open" type="button" data-action="open-day" data-date="${key}" aria-label="${formatDate(date, { weekday: 'long', day: 'numeric', month: 'long' })}${isToday ? ', heute' : ''}"><span class="date-label"><span class="date-number">${index + 1}</span><span class="date-copy"><span class="date-weekday">${formatDate(date, { weekday: 'long' })}${isToday ? '<span class="today-pill">HEUTE</span>' : ''}</span><span class="date-month">${formatDate(date, { month: 'long' })}</span></span></span></button>
+      <button class="date-open" type="button" data-action="open-day" data-date="${key}" aria-label="${formatDate(date, { weekday: 'long', day: 'numeric', month: 'long' })}${isToday ? ', heute' : ''}"><span class="date-label"><span class="date-number">${index + 1}</span><span class="date-copy"><span class="date-weekday">${formatDate(date, { weekday: 'long' })}</span></span></span></button>
       <span class="goal-icons" aria-label="Tagesziele">${renderGoalIcons(date)}</span>
     </div>`;
   }).join('');
 
   return `<section class="calendar-panel" aria-label="Tageskalender">
     ${renderCalendarToolbar()}
-    <div class="calendar-head"><span>Tag</span><span class="goal-head" aria-hidden="true">${renderGoalIcons(state.selectedDate, true)}</span></div>
     <div class="day-list">${rows}</div>
     ${renderLegend()}
   </section>`;
 }
 
 function renderWeekly() {
-  const monday = mondayOf(state.visibleDate);
-  const todayKey = dateKey(new Date());
-  const selectedKey = dateKey(state.selectedDate);
-  const cards = Array.from({ length: 7 }, (_, index) => {
-    const date = addDays(monday, index);
-    const key = dateKey(date);
-    const enabled = getEnabledIds(date).size;
-    return `<button class="weekday-card${key === todayKey ? ' is-today' : ''}${key === selectedKey ? ' is-selected' : ''}" type="button" data-action="open-day" data-date="${key}" aria-label="${formatDate(date, { weekday: 'long', day: 'numeric', month: 'long' })}, ${enabled} von ${state.goals.length} erledigt">
-      <span class="weekday-name">${formatDate(date, { weekday: 'short' })}</span><span class="weekday-date">${date.getDate()}</span>
-      <span class="weekday-icons">${renderGoalIcons(date, true)}</span><span class="weekday-count">${enabled}/${state.goals.length}</span>
-    </button>`;
+  const year = state.visibleDate.getFullYear();
+  const sections = isoWeeksOfYear(year).map((week) => {
+    const sunday = addDays(week.monday, 6);
+    const range = week.monday.getMonth() === sunday.getMonth()
+      ? `${formatDate(week.monday, { day: '2-digit' })}. – ${formatDate(sunday, { day: '2-digit', month: '2-digit' })}`
+      : `${formatDate(week.monday, { day: '2-digit', month: '2-digit' })} – ${formatDate(sunday, { day: '2-digit', month: '2-digit' })}`;
+    const bars = state.goals.map((goal) => {
+      const { hit, max } = weekStats(goal, week.monday);
+      if (!max) return '';
+      const percent = Math.round((hit / max) * 100);
+      return `<div class="week-bar-row">
+        <span class="week-bar-icon" aria-hidden="true">${escapeHtml(goal.symbol)}</span>
+        <span class="week-bar-track"><span class="week-bar-fill" style="width:${percent}%"></span></span>
+        <span class="week-bar-count">${hit}/${max}</span>
+      </div>`;
+    }).join('');
+    const todayKey2 = dateKey(new Date());
+    const isCurrent = dateKey(week.monday) <= todayKey2 && todayKey2 <= dateKey(sunday);
+    return `<section class="week-section" aria-label="Kalenderwoche ${week.number}">
+      <h3 class="week-title">KW ${week.number}${isCurrent ? '<span class="week-current"> · aktuelle Woche</span>' : ''}<span class="week-range">${range}</span></h3>
+      ${bars || '<p class="week-empty">Keine gültigen Ziele in dieser Woche.</p>'}
+    </section>`;
   }).join('');
-  return `<section class="calendar-panel" aria-label="Wochenübersicht">${renderCalendarToolbar()}<div class="weekly-grid">${cards}</div>${renderLegend()}</section>`;
+  return `<section class="calendar-panel weekly-panel" aria-label="Kalenderwochen ${year}">
+    <div class="calendar-toolbar"><p class="period-label">${year}</p><div class="period-actions">
+      <button class="text-button" type="button" data-action="today">Heute</button>
+      <button class="icon-button" type="button" data-action="previous" aria-label="Vorheriges Jahr">‹</button>
+      <button class="icon-button" type="button" data-action="next" aria-label="Nächstes Jahr">›</button>
+    </div></div>
+    <div class="week-list">${sections}</div>
+  </section>`;
 }
 
 function renderCalendarToolbar() {
@@ -141,10 +211,10 @@ function renderLegend() {
 }
 
 function renderEditor() {
-  const goalCards = state.goals.map((goal) => `<button class="goal-card" type="button" data-action="edit-goal" data-goal-id="${escapeHtml(goal.id)}" aria-label="${escapeHtml(goal.name)} bearbeiten">
+  const goalCards = state.goals.map((goal) => `<div class="goal-card" data-action="edit-goal" data-goal-id="${escapeHtml(goal.id)}" role="button" tabindex="0" aria-label="${escapeHtml(goal.name)} bearbeiten">
     <span class="goal-card-icon" style="background:${escapeHtml(goal.color)}">${escapeHtml(goal.symbol)}</span>
-    <span class="goal-card-copy"><span class="goal-card-name">${escapeHtml(goal.name)}</span><span class="goal-card-criteria">${escapeHtml(goal.criteria || 'Keine Beschreibung')}</span></span><span class="goal-card-action">Bearbeiten&nbsp; →</span>
-  </button>`).join('');
+    <div class="goal-card-copy"><span class="goal-card-name">${escapeHtml(goal.name)}</span>${goal.criteriaLines.length ? `<ul class="goal-card-criteria">${goal.criteriaLines.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>` : ''}<span class="goal-card-period">${escapeHtml(goalPeriodLabel(goal))}</span></div><span class="goal-card-action">Bearbeiten&nbsp; →</span>
+  </div>`).join('');
   return `<section class="editor-panel" aria-label="Ziele bearbeiten">
     <div class="editor-toolbar"><h2>Deine Ziele</h2><button class="primary-button" type="button" data-action="new-goal">＋ Ziel hinzufügen</button></div>
     <div class="goal-list">${goalCards || '<p class="editor-empty">Noch keine Ziele angelegt. Füge dein erstes Ziel hinzu.</p>'}</div>
@@ -162,15 +232,17 @@ function renderDeleteConfirmation() {
 function renderGoalForm(error = '') {
   const goal = state.goals.find((item) => item.id === state.editingId);
   const title = goal ? 'Ziel bearbeiten' : 'Neues Ziel';
-  const symbol = goal?.symbol || symbols[0];
+  const symbol = goal?.symbol || DEFAULT_SYMBOL;
   const color = goal?.color || '#6e9c85';
   return `<form class="editor-form" data-form="goal" novalidate>
     <h3 class="form-heading">${title}</h3>
     <div class="form-grid">
       <div class="field full"><label for="goal-name">Name <span aria-hidden="true">*</span></label><input id="goal-name" name="name" maxlength="40" required value="${escapeHtml(goal?.name || '')}" placeholder="z. B. Morgenrunde" autocomplete="off"></div>
-      <div class="field"><label for="goal-symbol">Symbol</label><select id="goal-symbol" name="symbol">${symbols.map((item) => `<option value="${escapeHtml(item)}"${item === symbol ? ' selected' : ''}>${escapeHtml(item)}</option>`).join('')}</select></div>
+      <div class="field"><label for="goal-symbol">Symbol <span>(Emoji)</span></label><input id="goal-symbol" name="symbol" type="text" maxlength="8" value="${escapeHtml(symbol)}" placeholder="z. B. ${DEFAULT_SYMBOL}" autocomplete="off"></div>
       <div class="field"><label for="goal-color">Hintergrundfarbe</label><input id="goal-color" name="color" type="color" value="${escapeHtml(color)}"></div>
-      <div class="field full"><label for="goal-criteria">Kriterienbeschreibung <span>(optional)</span></label><textarea id="goal-criteria" name="criteria" maxlength="180" placeholder="Woran erkennst du, dass du es geschafft hast?">${escapeHtml(goal?.criteria || '')}</textarea></div>
+      <div class="field full"><label for="goal-criteria">Wann ist das Ziel erfüllt? <span>(je eine Antwort pro Zeile, optional)</span></label><textarea id="goal-criteria" name="criteriaLines" maxlength="400" placeholder="Eine Bedingung pro Zeile – wird als Bullet-Liste gespeichert.">${escapeHtml((goal?.criteriaLines || []).join('\n'))}</textarea></div>
+      <div class="field"><label for="goal-start">Startdatum <span aria-hidden="true">*</span></label><input id="goal-start" name="startDate" type="date" required value="${escapeHtml(goal?.startDate || dateKey(new Date()))}"></div>
+      <div class="field"><label for="goal-end">Enddatum <span>(leer = unbegrenzt)</span></label><input id="goal-end" name="endDate" type="date" value="${escapeHtml(goal?.endDate || '')}"></div>
     </div>
     ${error ? `<p class="form-error" role="alert">${escapeHtml(error)}</p>` : ''}
     <div class="form-actions">${goal ? `<button class="danger-button" type="button" data-action="request-delete" data-goal-id="${escapeHtml(goal.id)}">Löschen</button>` : ''}<button class="secondary-button" type="button" data-action="cancel-form">Abbrechen</button><button class="primary-button" type="submit">${goal ? 'Änderungen speichern' : 'Ziel speichern'}</button></div>
@@ -182,18 +254,19 @@ function renderDetail() {
   if (!date) return '';
   const key = dateKey(date);
   const enabled = getEnabledIds(date);
-  const goals = state.goals.length ? state.goals.map((goal) => {
+  const activeGoals = state.goals.filter((goal) => isGoalActiveOn(goal, date));
+  const goals = activeGoals.length ? activeGoals.map((goal) => {
     const isOn = enabled.has(goal.id);
     return `<button class="detail-goal" type="button" data-action="toggle" data-date="${key}" data-goal-id="${escapeHtml(goal.id)}" aria-pressed="${isOn}" style="--goal-color:${escapeHtml(goal.color)}">
-      <span class="detail-goal-symbol">${escapeHtml(goal.symbol)}</span><span class="detail-goal-name">${escapeHtml(goal.name)}</span><span class="detail-goal-state">${isOn ? 'Erledigt' : 'Tippen zum Abhaken'}</span>
+      <span class="detail-goal-symbol">${escapeHtml(goal.symbol)}</span><span class="detail-goal-name">${escapeHtml(goal.name)}</span>
     </button>`;
-  }).join('') : '<p class="detail-empty">Lege im Editor Ziele an, um sie hier abzuhaken.</p>';
-  return `<dialog id="day-dialog" aria-labelledby="detail-date"><div class="detail-content"><div class="detail-top"><div><p class="eyebrow">Dein Tag</p><h2 class="detail-date" id="detail-date">${formatDate(date, { weekday: 'long', day: 'numeric', month: 'long' })}</h2><p class="detail-subtitle">Tippe auf ein Ziel, um den Status zu ändern.</p></div><button class="icon-button" type="button" data-action="close-detail" aria-label="Tagesansicht schließen">×</button></div><div class="detail-goals">${goals}</div><div class="detail-footer"><button class="secondary-button" type="button" data-action="close-detail">Fertig</button></div></div></dialog>`;
+  }).join('') : '<p class="detail-empty">Für diesen Tag sind keine Ziele gültig oder angelegt.</p>';
+  return `<dialog id="day-dialog" aria-labelledby="detail-date"><div class="detail-content"><h2 class="detail-date" id="detail-date">${formatDate(date, { weekday: 'long', day: 'numeric', month: 'long' })}</h2><div class="detail-goals">${goals}</div><div class="detail-footer"><button class="secondary-button" type="button" data-action="close-detail">Fertig</button></div></div></dialog>`;
 }
 
 function render() {
   if (!app) return;
-  app.innerHTML = `<section class="page-heading"><div><p class="eyebrow">Dein persönlicher Rhythmus</p><h1>${state.mode === 'editor' ? 'Ziele, die zu dir passen.' : 'Jeder Tag zählt.'}</h1><p class="subtitle">${state.mode === 'editor' ? 'Gestalte deine kleinen täglichen Vorhaben.' : 'Ein Blick auf deine Gewohnheiten – ganz in deinem Tempo.'}</p></div>
+  app.innerHTML = `<section class="page-heading"><div><p class="eyebrow">Mein Weg zum besseren Ich</p><h1>${state.mode === 'editor' ? 'Ziele, die zu dir passen.' : 'Jeder Tag zählt.'}</h1></div>
     <div class="view-switch" role="group" aria-label="Ansicht wählen"><button type="button" data-action="set-mode" data-mode="daily" aria-pressed="${state.mode === 'daily'}">Daily</button><button type="button" data-action="set-mode" data-mode="weekly" aria-pressed="${state.mode === 'weekly'}">Weekly</button><button type="button" data-action="set-mode" data-mode="editor" aria-pressed="${state.mode === 'editor'}">Editor</button></div></section>
     ${state.mode === 'editor' ? renderEditor() : state.mode === 'weekly' ? renderWeekly() : renderDaily()}
     ${renderDetail()}`;
@@ -250,7 +323,7 @@ app.addEventListener('click', async (event) => {
     } else if (action === 'previous' || action === 'next') {
       const direction = action === 'previous' ? -1 : 1;
       state.visibleDate = state.mode === 'weekly'
-        ? addDays(state.visibleDate, 7 * direction)
+        ? new Date(state.visibleDate.getFullYear() + direction, 0, 1)
         : new Date(state.visibleDate.getFullYear(), state.visibleDate.getMonth() + direction, 1);
       render();
     } else if (action === 'today') {
@@ -301,14 +374,39 @@ app.addEventListener('submit', async (event) => {
     document.querySelector('#goal-name')?.focus();
     return;
   }
+  const startDate = parseDateKey(formData.get('startDate'));
+  if (!startDate) {
+    render();
+    const form = document.querySelector('[data-form="goal"]');
+    form?.insertAdjacentHTML('afterbegin', '<p class="form-error" role="alert">Bitte gib ein gültiges Startdatum an.</p>');
+    document.querySelector('#goal-start')?.focus();
+    return;
+  }
+  const endDate = parseDateKey(formData.get('endDate'));
+  if (String(formData.get('endDate') || '').trim() && !endDate) {
+    render();
+    const form = document.querySelector('[data-form="goal"]');
+    form?.insertAdjacentHTML('afterbegin', '<p class="form-error" role="alert">Bitte gib ein gültiges Enddatum an – oder lasse das Feld leer.</p>');
+    document.querySelector('#goal-end')?.focus();
+    return;
+  }
+  if (endDate && endDate < startDate) {
+    render();
+    const form = document.querySelector('[data-form="goal"]');
+    form?.insertAdjacentHTML('afterbegin', '<p class="form-error" role="alert">Das Enddatum darf nicht vor dem Startdatum liegen.</p>');
+    document.querySelector('#goal-end')?.focus();
+    return;
+  }
   const existing = state.goals.find((goal) => goal.id === state.editingId);
   const now = new Date().toISOString();
   const goal = {
     id: existing?.id || makeId(),
     name,
-    symbol: String(formData.get('symbol') || symbols[0]),
+    symbol: normalizeSymbol(formData.get('symbol')),
     color: /^#[\da-f]{6}$/i.test(String(formData.get('color'))) ? String(formData.get('color')) : '#6e9c85',
-    criteria: String(formData.get('criteria') || '').trim(),
+    criteriaLines: String(formData.get('criteriaLines') || '').split('\n').map((line) => line.trim()).filter(Boolean),
+    startDate,
+    endDate,
     createdAt: existing?.createdAt || now,
     updatedAt: now,
   };
@@ -319,6 +417,50 @@ app.addEventListener('submit', async (event) => {
     render();
   } catch (error) {
     showError(error);
+  }
+});
+
+app.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' && event.key !== ' ') return;
+  const card = event.target.closest?.('[role="button"][data-action]');
+  if (!card || card.tagName === 'BUTTON') return;
+  event.preventDefault();
+  card.click();
+});
+
+function reloadState() {
+  return Promise.all([storage.getGoals(), storage.getDayStates()]).then(([goals, dayStates]) => {
+    state.goals = goals.map(normalizeGoal);
+    state.dayStates = new Map(dayStates.map((dayState) => [dayState.date, dayState]));
+  });
+}
+
+const exportButton = document.querySelector('#data-export');
+const importButton = document.querySelector('#data-import');
+const importInput = document.querySelector('#data-import-file');
+
+exportButton?.addEventListener('click', () => {
+  try {
+    downloadJson(buildExportPayload(state.goals, [...state.dayStates.values()]));
+  } catch (error) {
+    window.alert(error?.message || 'Der Export ist fehlgeschlagen.');
+  }
+});
+
+importButton?.addEventListener('click', () => importInput?.click());
+importInput?.addEventListener('change', async () => {
+  const file = importInput.files?.[0];
+  if (!file) return;
+  try {
+    // Erst validieren, dann schreiben – bei einer fehlerhaften Datei bleibt die DB unangetastet.
+    const payload = await readImportFile(file);
+    await mergeImportedData({ goals: payload.goals.map(normalizeGoal), dayStates: payload.dayStates }, storage);
+    await reloadState();
+    render();
+  } catch (error) {
+    window.alert(error?.message || 'Der Import ist fehlgeschlagen.');
+  } finally {
+    importInput.value = '';
   }
 });
 
@@ -333,13 +475,11 @@ function showError(error) {
 
 async function init() {
   try {
-    state.goals = await storage.getGoals();
-    const dayStates = await storage.getDayStates();
-    state.dayStates = new Map(dayStates.map((dayState) => [dayState.date, dayState]));
+    await reloadState();
     if (!state.goals.length) {
       state.goals = await Promise.all(initialGoals.map(async (goal) => {
         const now = new Date().toISOString();
-        const seeded = { ...goal, id: makeId(), createdAt: now, updatedAt: now };
+        const seeded = { ...goal, id: makeId(), startDate: dateKey(new Date()), endDate: null, criteriaLines: goal.criteriaLines || [], createdAt: now, updatedAt: now };
         await storage.putGoal(seeded);
         return seeded;
       }));
