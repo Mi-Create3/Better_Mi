@@ -15,6 +15,7 @@ Anschließend `http://localhost:8000` im Browser öffnen. Beim ersten Start werd
 ## Auf iPhone installieren
 
 1. Die App über eine HTTPS-Adresse in Safari öffnen.
+   “Your site is live at https://mi-create3.github.io/Better_Mi/”
 2. Auf „Teilen“ und anschließend „Zum Home-Bildschirm“ tippen.
 3. Better Mi vom Home-Bildschirm starten. Nach dem ersten Laden kann die App ohne Netzwerk geöffnet werden.
 
