@@ -1,6 +1,7 @@
 // Die im Footer angezeigte Versionsnummer kommt aus manifest.webmanifest ("version").
-// CACHE_NAME muss nur bei Änderungen an der App-Shell hochgezählt werden, damit der Cache invalidate wird.
-const CACHE_NAME = 'better-mi-shell-v2.3';
+// Statische Dateien werden network-first geladen (Cache nur als Offline-Fallback),
+// damit Aktualisierungen nach einem Neuladen sofort sichtbar sind.
+const CACHE_NAME = 'better-mi-shell-v2.4';
 const APP_SHELL = [
   './',
   './index.html',
@@ -39,11 +40,12 @@ self.addEventListener('fetch', (event) => {
     }).catch(async () => (await caches.match('./index.html')) || (await caches.match('./'))));
     return;
   }
-  event.respondWith(caches.match(request).then((cached) => cached || fetch(request).then((response) => {
+  // Network-first: frische Dateien gewinnen, der Cache sichert nur den Offline-Fall ab.
+  event.respondWith(fetch(request).then((response) => {
     if (response.ok) {
       const copy = response.clone();
       caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
     }
     return response;
-  })));
+  }).catch(() => caches.match(request)));
 });
