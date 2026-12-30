@@ -3,12 +3,6 @@ import { buildExportPayload, downloadJson, mergeImportedData, readImportFile } f
 
 const app = document.querySelector('#app');
 const DEFAULT_SYMBOL = '☀️';
-const initialGoals = [
-  { name: 'Bewegung', symbol: '🏃', color: '#e48b68', criteriaLines: ['Ein bisschen bewegen'] },
-  { name: 'Lesen', symbol: '📖', color: '#738dc3', criteriaLines: ['Ein paar Seiten lesen'] },
-  { name: 'Achtsamkeit', symbol: '🧘', color: '#8d7fbd', criteriaLines: ['Kurz innehalten'] },
-  { name: 'Wasser', symbol: '💧', color: '#66a7ba', criteriaLines: ['Genug Wasser trinken'] },
-];
 
 const state = {
   goals: [],
@@ -84,6 +78,17 @@ function normalizeGoal(goal) {
     startDate: parseDateKey(goal.startDate) || dateKey(new Date()),
     endDate: parseDateKey(goal.endDate),
   };
+}
+
+// Ziele werden nach dem „gültig bis“-Datum sortiert: offene Ziele zuerst, danach absteigend
+// (wer am längsten läuft, steht oben).
+function sortGoals(goals) {
+  return [...goals].sort((a, b) => {
+    if (!a.endDate && !b.endDate) return 0;
+    if (!a.endDate) return -1;
+    if (!b.endDate) return 1;
+    return b.endDate.localeCompare(a.endDate);
+  });
 }
 
 function goalPeriodLabel(goal) {
@@ -272,7 +277,7 @@ function render() {
   const savedScrollTop = previousList ? previousList.scrollTop : null;
   const savedPeriod = previousList?.dataset.period || '';
   app.innerHTML = `<section class="page-heading"><div><p class="eyebrow">Mein Weg zum besseren Ich</p><h1>${state.mode === 'editor' ? 'Ziele, die zu dir passen.' : 'Jeder Tag zählt.'}</h1></div>
-    <div class="view-switch" role="group" aria-label="Ansicht wählen"><button type="button" data-action="set-mode" data-mode="daily" aria-pressed="${state.mode === 'daily'}">Daily</button><button type="button" data-action="set-mode" data-mode="weekly" aria-pressed="${state.mode === 'weekly'}">Weekly</button><button type="button" data-action="set-mode" data-mode="editor" aria-pressed="${state.mode === 'editor'}">Editor</button></div></section>
+    <div class="view-switch" role="group" aria-label="Ansicht wählen"><button type="button" data-action="set-mode" data-mode="daily" aria-pressed="${state.mode === 'daily'}">Tag</button><button type="button" data-action="set-mode" data-mode="weekly" aria-pressed="${state.mode === 'weekly'}">Woche</button><button type="button" data-action="set-mode" data-mode="editor" aria-pressed="${state.mode === 'editor'}">Ziele</button></div></section>
     ${state.mode === 'editor' ? renderEditor() : state.mode === 'weekly' ? renderWeekly() : renderDaily()}
     ${renderDetail()}`;
   const periodKey = `${state.visibleDate.getFullYear()}-${state.visibleDate.getMonth()}`;
@@ -438,7 +443,7 @@ app.addEventListener('submit', async (event) => {
   };
   try {
     await storage.putGoal(goal);
-    state.goals = [...state.goals.filter((item) => item.id !== goal.id), goal];
+    state.goals = sortGoals([...state.goals.filter((item) => item.id !== goal.id), goal]);
     resetForm();
     render();
   } catch (error) {
@@ -456,7 +461,7 @@ app.addEventListener('keydown', (event) => {
 
 function reloadState() {
   return Promise.all([storage.getGoals(), storage.getDayStates()]).then(([goals, dayStates]) => {
-    state.goals = goals.map(normalizeGoal);
+    state.goals = sortGoals(goals.map(normalizeGoal));
     state.dayStates = new Map(dayStates.map((dayState) => [dayState.date, dayState]));
   });
 }
@@ -517,14 +522,6 @@ async function init() {
   renderAppVersion();
   try {
     await reloadState();
-    if (!state.goals.length) {
-      state.goals = await Promise.all(initialGoals.map(async (goal) => {
-        const now = new Date().toISOString();
-        const seeded = { ...goal, id: makeId(), startDate: dateKey(new Date()), endDate: null, criteriaLines: goal.criteriaLines || [], createdAt: now, updatedAt: now };
-        await storage.putGoal(seeded);
-        return seeded;
-      }));
-    }
     render();
   } catch (error) {
     showError(error);

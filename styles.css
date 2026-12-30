@@ -64,7 +64,8 @@ h1 { margin-bottom: 5px; font-size: clamp(26px, 5vw, 36px); letter-spacing: -.06
 .view-switch { display: flex; gap: 3px; padding: 4px; border: 1px solid var(--border-switch); border-radius: 13px; background: var(--switch-bg); }
 .view-switch button, .text-button, .icon-button, .primary-button, .secondary-button, .danger-button, .date-open, .goal-card { border: 0; cursor: pointer; }
 .view-switch button { min-height: 44px; padding: 0 13px; border-radius: 10px; color: var(--muted); background: transparent; font-size: 13px; font-weight: 600; }
-.view-switch button[aria-pressed="true"] { color: var(--border-switch); background: transparent; box-shadow: inset 0 -3px 0 var(--border-switch); }
+/* Der aktive Bereich wird als abgerundete Box in Switch-Rahmenfarbe mit weißem Text hervorgehoben. */
+.view-switch button[aria-pressed="true"] { color: white; background: var(--border-switch); box-shadow: none; }
 .calendar-panel, .editor-panel { overflow: hidden; border-radius: 22px; background: var(--surface); box-shadow: var(--shadow); }
 .calendar-panel { border: 1px solid var(--border-daily); }
 .weekly-panel { border: 1px solid var(--border-weekly); }

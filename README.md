@@ -10,7 +10,12 @@ Service Worker und Installationsfunktionen benötigen einen sicheren Kontext. F�
 python3 -m http.server 8000
 ```
 
-Anschließend `http://localhost:8000` im Browser öffnen. Beim ersten Start werden Beispielziele angelegt. Änderungen werden direkt lokal gespeichert und bleiben nach einem Neuladen erhalten.
+
+
+Anschließend `http://localhost:8000` im Browser öffnen. Änderungen werden direkt lokal gespeichert und bleiben nach einem Neuladen erhalten.
+
+## Neue Version pushen
+- Versionsnummer in service-worker.js und manifest.webmanifest anpassen.
 
 ## Auf iPhone installieren
 
