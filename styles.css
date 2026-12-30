@@ -88,8 +88,8 @@ h1 { margin-bottom: 5px; font-size: clamp(26px, 5vw, 36px); letter-spacing: -.06
 .date-number { width: 37px; flex: 0 0 37px; color: var(--ink); font: 700 18px Manrope, sans-serif; text-align: center; }
 .date-copy { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
 .date-weekday { color: var(--ink); font-size: 13px; font-weight: 600; }
-.goal-icons { display: flex; justify-content: start; gap: 8px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-.goal-icons::-webkit-scrollbar { display: none; }
+/* Symbole brechen umbrechbar um, statt horizontal zu scrollen – die Tageszeile wächst dadurch in der Höhe. */
+.goal-icons { display: flex; flex-wrap: wrap; justify-content: start; gap: 8px; min-width: 0; }
 .goal-toggle, .goal-static { display: grid; width: 46px; height: 46px; flex: 0 0 46px; place-items: center; border: 1px solid var(--line); border-radius: 12px; color: var(--faint); background: var(--surface-2); font-size: 37px; line-height: 1; transition: transform .12s, background .15s, color .15s; }
 .goal-toggle { grid-template-columns: minmax(0, 1fr); padding: 0; text-align: center; cursor: pointer; }
 .goal-toggle[aria-pressed="true"], .goal-static.is-on { border-color: color-mix(in srgb, var(--goal-color) 30%, var(--surface)); color: white; background: var(--goal-color); box-shadow: 0 4px 10px color-mix(in srgb, var(--goal-color) 28%, transparent); }
@@ -195,7 +195,8 @@ dialog::backdrop { background: rgb(0 0 0 / 70%); backdrop-filter: blur(3px); }
   .privacy-note { font-size: 10px; }
   .day-row { grid-template-columns: 88px minmax(0, 1fr); }
   .goal-static, .goal-toggle { width: 36px; height: 36px; flex-basis: 36px; font-size: 29px; }
-  .goal-icons { gap: 4px; }
+  /* Auf dem iPhone passen vier Symbole nebeneinander – weitere folgen in weiteren Zeilen. */
+  .goal-icons { display: grid; grid-template-columns: repeat(4, max-content); align-content: start; justify-content: start; gap: 4px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
